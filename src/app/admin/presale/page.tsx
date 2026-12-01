@@ -845,7 +845,7 @@ function StockSummary({ campaign, stores }: { campaign: PresaleCampaign; stores:
 
   return (
     <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-      <p className="mb-1 text-xs text-gray-500">入荷したあとで、各店舗の<b>「先行分」</b>に先行予約用に取っておいた数を入れてください。お渡し済みにすると、取り置き中の数と在庫が自動で減ります。</p>
+      <p className="mb-1 text-xs text-gray-500">入荷したあとで、各店舗の<b>「先行分」</b>に先行予約用に取っておいた数を入れてください。お渡し済みにすると、取り置き中の数が自動で減ります（在庫は動きません。店販としての在庫は本部がふだんの入力で減らします）。</p>
       <p className="mb-1 text-[11px] text-gray-400">取り置き中 ＝ 先行分のうち、まだお客様に渡していない数／現在庫 ＝ お店の在庫 − 取り置き中（ふだん売っていい数。発注リストもこの数で計算）。予約合計は発注数の目安です。</p>
       <p className="mb-1 text-[11px] text-amber-700">「臨時」の商品は在庫を持たないので、発注した数は上の<b>「臨時の商品の状況」</b>の表で入れてください。現在庫の列に「未発注 〇」か「発注済み」が出ます。</p>
       <div className="mb-3 flex flex-wrap items-center gap-2">

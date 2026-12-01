@@ -330,7 +330,7 @@ export default function ReservationPanel({ campaign, storeId, stores, access }: 
       setError('')
       return
     }
-    if (!confirm('お渡し済みを取り消します。在庫も元に戻り、渡す数を変えていた場合は予約の数と金額に戻ります。よろしいですか？')) return
+    if (!confirm('お渡し済みを取り消します。渡す数を変えていた場合は予約の数と金額に戻ります。よろしいですか？')) return
     setBusyId(order.id)
     setError('')
     const { error: rpcError } = await supabase.rpc('set_presale_order_delivered', { p_store_id: order.store_id, ...rpcAccess, p_order_id: order.id, p_delivered: false })
@@ -420,7 +420,7 @@ export default function ReservationPanel({ campaign, storeId, stores, access }: 
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setDeliverTarget(null)}>
       <div className="w-full max-w-md rounded-2xl bg-white p-4 shadow-xl" onClick={(event) => event.stopPropagation()}>
         <p className="font-bold text-gray-800">{deliverTarget.order.customer_name.replace(/\s*様$/, '')} 様にお渡し</p>
-        <p className="mt-0.5 text-xs text-gray-500">渡す数を確認してください。減らした分はキャンセルになり、在庫は渡した数だけ減ります。金額も渡した数で計算し直します。</p>
+        <p className="mt-0.5 text-xs text-gray-500">渡す数を確認してください。減らした分はキャンセルになり、金額も渡した数で計算し直します（在庫は動きません。店販としての在庫は本部が入力します）。</p>
         {error && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
         <ul className="mt-3 divide-y divide-gray-100">
           {deliverTarget.order.lines.filter((line) => line.id).map((line) => {
