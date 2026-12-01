@@ -809,15 +809,17 @@ export default function AdminPage() {
   const [closeDone, setCloseDone] = useState(false)
   const [editCell, setEditCell] = useState<string | null>(null)
   const [editVal, setEditVal] = useState('')
-  // 先行予約の受付期間中（お試し企画は除く）は、先行予約ボタンを目立つ位置に出す
+  // 先行予約の企画が動いている間（お試し企画は除く）は、先行予約ボタンを目立つ位置に出す
+  // 受付期間が終わっても、お渡しが続くので企画を終える（受付終了にする）まで出す
   const [presaleOpen, setPresaleOpen] = useState(false)
+  const [presaleLabel, setPresaleLabel] = useState('受付中')
   useEffect(() => {
     if (!authorized) return
     void supabase.from('presale_campaigns').select('reception_start, reception_end, is_test').eq('is_active', true).then(({ data }) => {
       const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' })
-      setPresaleOpen((data ?? []).some((campaign) => !campaign.is_test
-        && (!campaign.reception_start || campaign.reception_start <= today)
-        && (!campaign.reception_end || campaign.reception_end >= today)))
+      const running = (data ?? []).filter((campaign) => !campaign.is_test && (!campaign.reception_start || campaign.reception_start <= today))
+      setPresaleOpen(running.length > 0)
+      setPresaleLabel(running.some((campaign) => !campaign.reception_end || campaign.reception_end >= today) ? '受付中' : 'お渡し中')
     })
   }, [authorized])
 
@@ -970,7 +972,7 @@ export default function AdminPage() {
             <Link href="/admin/products" className="rounded-xl border-2 border-gray-800 bg-white px-6 py-2.5 text-base font-bold text-gray-900 hover:bg-gray-50">商品管理</Link>
             <Link href="/admin/staff-purchases" className="rounded-xl border-2 border-gray-300 bg-white px-4 py-2 text-sm font-bold text-gray-700 hover:bg-gray-50">スタッフ購入</Link>
             {presaleOpen && (
-              <Link href="/admin/presale" className="rounded-xl border-2 border-pink-300 bg-pink-50 px-4 py-2 text-sm font-bold text-pink-700 hover:bg-pink-100">先行予約（受付中）</Link>
+              <Link href="/admin/presale" className="rounded-xl border-2 border-pink-300 bg-pink-50 px-4 py-2 text-sm font-bold text-pink-700 hover:bg-pink-100">先行予約（{presaleLabel}）</Link>
             )}
           </div>
           <div className="ml-auto flex items-center gap-4 text-sm font-medium text-gray-600 shrink-0">
