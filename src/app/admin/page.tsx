@@ -522,13 +522,18 @@ function HqOverview({ stores, categories }: { stores: Store[]; categories: Categ
     })
     const filtered = Array.from(grouped.values())
       .filter((item) => !normalizedSearch || normalizeSearch(`${item.rows.map((row) => supplierName(row)).join('')}${item.product.manufacturer ?? ''}${item.product.brand ?? ''}${item.product.name}`).includes(normalizedSearch))
+    // 並び順は店舗ごとに番号が違うので、混ぜると順番がばらばらになる。
+    // 先頭の店舗（LABO）にある商品はその店舗の並び、LABOにない商品は次の店舗の並びを使う
+    const storeIndex = new Map(stores.map((store, index) => [store.id, index]))
+    const baseRow = (item: { rows: StoreProductSummary[] }) => [...item.rows]
+      .sort((a, b) => (storeIndex.get(a.store_id) ?? 99) - (storeIndex.get(b.store_id) ?? 99))[0]
     return sortBySheetGroups(
       filtered,
-      (item) => supplierName([...item.rows].sort((a, b) => a.sort_order - b.sort_order)[0]),
+      (item) => supplierName(baseRow(item)),
       (item) => item.product.category_id,
-      (item) => Math.min(...item.rows.map((row) => row.sort_order)),
+      (item) => (storeIndex.get(baseRow(item).store_id) ?? 99) * 1_000_000 + baseRow(item).sort_order,
     )
-  }, [assignments, isSharedRow, normalizedSearch, retailCategoryIds])
+  }, [assignments, isSharedRow, normalizedSearch, retailCategoryIds, stores])
 
   const sharedRows = useMemo(() => {
     if (sharedCategoryId === null) return []
