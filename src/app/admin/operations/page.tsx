@@ -61,6 +61,9 @@ export default function OperationsPage() {
   const [historyStoreId, setHistoryStoreId] = useState<number | 'all'>('all')
   const [historyFrom, setHistoryFrom] = useState('')
   const [historyTo, setHistoryTo] = useState('')
+  // 今日打ち込んだものだけ（日付の欄に関係なく、打ち込んだ日で絞る）と、種類の絞り込み
+  const [enteredToday, setEnteredToday] = useState(false)
+  const [historyType, setHistoryType] = useState<'all' | 'transfer' | 'purchase_order' | 'usage' | 'retail_sale' | 'personal_sale' | 'adjustment'>('all')
   const [historySearch, setHistorySearch] = useState('')
   const [historyLoading, setHistoryLoading] = useState(false)
   const [editMode, setEditMode] = useState(false)
@@ -166,12 +169,15 @@ export default function OperationsPage() {
     setHistoryLoading(true)
     let query = supabase.from('inventory_movements')
       .select('id, store_id, product_id, occurred_on, quantity, movement_type, note, session_id, created_at, stores(name), products!inner(brand, name)')
-      .order('occurred_on', { ascending: false })
-      .order('created_at', { ascending: false })
-      .limit(200)
+    query = enteredToday
+      ? query.gte('created_at', `${today()}T00:00:00+09:00`).order('created_at', { ascending: false })
+      : query.order('occurred_on', { ascending: false }).order('created_at', { ascending: false })
+    query = query.limit(enteredToday ? 1000 : 200)
     if (historyStoreId !== 'all') query = query.eq('store_id', historyStoreId)
-    if (historyFrom) query = query.gte('occurred_on', historyFrom)
-    if (historyTo) query = query.lte('occurred_on', historyTo)
+    if (historyType === 'transfer') query = query.in('movement_type', ['transfer_out', 'transfer_in'])
+    else if (historyType !== 'all') query = query.eq('movement_type', historyType)
+    if (!enteredToday && historyFrom) query = query.gte('occurred_on', historyFrom)
+    if (!enteredToday && historyTo) query = query.lte('occurred_on', historyTo)
     const keyword = historySearch.trim()
     if (keyword) query = query.ilike('products.name', `%${keyword}%`)
     const { data, error: historyLoadError } = await query
@@ -193,7 +199,7 @@ export default function OperationsPage() {
       store: Array.isArray(row.stores) ? row.stores[0] ?? null : row.stores,
       product: Array.isArray(row.products) ? row.products[0] ?? null : row.products,
     })))
-  }, [authorized, historyFrom, historySearch, historyStoreId, historyTo])
+  }, [authorized, enteredToday, historyFrom, historySearch, historyStoreId, historyTo, historyType])
 
   useEffect(() => {
     const timer = setTimeout(() => { void loadHistory() }, 300)
@@ -522,12 +528,26 @@ export default function OperationsPage() {
             </select>
             <input type="search" value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} placeholder="商品名で絞り込み"
               className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-base outline-none focus:border-blue-400" />
-            <label className="text-[10px] text-gray-400">いつから
+            <select value={historyType} onChange={(event) => setHistoryType(event.target.value as typeof historyType)}
+              className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-base">
+              <option value="all">すべての種類</option>
+              <option value="transfer">店舗移動</option>
+              <option value="purchase_order">入荷・発注</option>
+              <option value="usage">業務利用</option>
+              <option value="retail_sale">店販販売</option>
+              <option value="personal_sale">個人販売</option>
+              <option value="adjustment">誤差調整</option>
+            </select>
+            <label className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm ${enteredToday ? 'bg-amber-100 font-bold text-amber-900' : 'bg-gray-50 text-gray-600'}`}>
+              <input type="checkbox" checked={enteredToday} onChange={(event) => setEnteredToday(event.target.checked)} className="h-4 w-4" />
+              今日打ち込んだものだけ
+            </label>
+            {!enteredToday && <><label className="text-[10px] text-gray-400">いつから
               <input type="date" value={historyFrom} onChange={(event) => setHistoryFrom(event.target.value)} className="block w-full rounded-xl border border-gray-200 px-3 py-2 text-base text-gray-700" />
             </label>
             <label className="text-[10px] text-gray-400">いつまで
               <input type="date" value={historyTo} onChange={(event) => setHistoryTo(event.target.value)} className="block w-full rounded-xl border border-gray-200 px-3 py-2 text-base text-gray-700" />
-            </label>
+            </label></>}
           </div>
           {historyMessage && <p className="mb-2 rounded-xl bg-green-50 px-3 py-2 text-sm text-green-700">{historyMessage}</p>}
           {historyError && <p className="mb-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">{historyError}</p>}
@@ -537,6 +557,7 @@ export default function OperationsPage() {
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-xs text-gray-400">
+                      {enteredToday && <span className="mr-1 rounded bg-amber-100 px-1 text-[10px] font-bold text-amber-800">{new Date(item.created_at).toLocaleTimeString('ja-JP', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' })}入力</span>}
                       {item.occurred_on}・{item.store?.name}・{MOVEMENT_LABELS[item.movement_type] ?? item.movement_type}
                       {item.session_id && <span className="ml-1 rounded bg-blue-50 px-1 text-[10px] text-blue-600">店舗報告</span>}
                     </div>
