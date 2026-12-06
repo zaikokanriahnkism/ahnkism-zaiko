@@ -144,6 +144,26 @@ function InventoryHistoryTable({ stores, products, year, month, categories, sele
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [selectedStoreId, setSelectedStoreId] = useState<number | 'all'>('all')
+  // 期間を指定して見る（null のときは今までどおり月ごと）。見終わったら「月ごとに戻す」で元の表示に戻る
+  const [range, setRange] = useState<{ from: string; to: string } | null>(null)
+  const [rangeDraft, setRangeDraft] = useState<{ from: string; to: string } | null>(null)
+  const from = range?.from ?? toDate(year, month, 1)
+  const to = range?.to ?? toDate(year, month, getDays(year, month).length)
+
+  function applyRange() {
+    if (!rangeDraft?.from || !rangeDraft.to) { setError('いつから・いつまでを入れてください。'); return }
+    if (rangeDraft.from > rangeDraft.to) { setError('「いつから」は「いつまで」より前の日にしてください。'); return }
+    const dayCount = (Date.parse(rangeDraft.to) - Date.parse(rangeDraft.from)) / 86_400_000 + 1
+    if (dayCount > 93) { setError('期間は3か月（93日）までにしてください。'); return }
+    setError('')
+    setRange({ from: rangeDraft.from, to: rangeDraft.to })
+  }
+
+  function clearRange() {
+    setRange(null)
+    setRangeDraft(null)
+    setError('')
+  }
 
   const loadHistory = useCallback(async () => {
     if (products.length === 0) {
@@ -154,8 +174,6 @@ function InventoryHistoryTable({ stores, products, year, month, categories, sele
     setLoading(true)
     setError('')
     const productIds = products.map((product) => product.id)
-    const from = toDate(year, month, 1)
-    const to = toDate(year, month, getDays(year, month).length)
     const [movementResult, assignmentResult, priorResult] = await Promise.all([
       fetchAll((start, end) => supabase.from('inventory_movements')
         .select('id, store_id, product_id, occurred_on, quantity, movement_type')
@@ -177,7 +195,7 @@ function InventoryHistoryTable({ stores, products, year, month, categories, sele
         .range(start, end)),
     ])
     if (movementResult.error || assignmentResult.error || priorResult.error) {
-      setError('月別履歴を読み込めませんでした。')
+      setError('入出庫履歴を読み込めませんでした。')
     }
     setMovements((movementResult.data ?? []) as InventoryMovement[])
     setAssignments((assignmentResult.data ?? []) as StoreAssignment[])
@@ -188,11 +206,18 @@ function InventoryHistoryTable({ stores, products, year, month, categories, sele
     })
     setPriorNet(prior)
     setLoading(false)
-  }, [month, products, year])
+  }, [from, products, to])
 
   useEffect(() => { void loadHistory() }, [loadHistory])
 
-  const days = useMemo(() => getDays(year, month), [year, month])
+  // 表に並べる日付（月ごとならその月の1日〜末日、期間を指定したらその間）
+  const dates = useMemo(() => {
+    const list: string[] = []
+    for (let time = Date.parse(`${from}T00:00:00Z`); time <= Date.parse(`${to}T00:00:00Z`); time += 86_400_000) {
+      list.push(new Date(time).toISOString().slice(0, 10))
+    }
+    return list
+  }, [from, to])
   const movementCellMap = useMemo(() => {
     const map = new Map<string, InventoryMovement[]>()
     movements.forEach((movement) => {
@@ -264,16 +289,39 @@ function InventoryHistoryTable({ stores, products, year, month, categories, sele
     <section>
       <div className="mx-3 mb-2 mt-5 flex items-end justify-between gap-3">
         <div>
-          <h2 className="font-bold text-gray-800">月別の入出庫履歴</h2>
+          <h2 className="font-bold text-gray-800">{range ? '期間の入出庫履歴' : '月別の入出庫履歴'}</h2>
           <p className="text-xs text-gray-400">店舗入力・入荷・店舗移動・販売をすべて同じ表に反映</p>
         </div>
         <button onClick={() => void loadHistory()} className="shrink-0 rounded-lg bg-gray-100 px-3 py-1.5 text-xs text-gray-600">更新</button>
       </div>
-      <div className="mx-3 mb-2 flex items-center gap-1">
-        <button onClick={onPrevMonth} className="rounded border border-gray-200 px-2 py-1 text-sm">‹</button>
-        <span className="px-1 text-sm font-medium">{year}年{month}月</span>
-        <button onClick={onNextMonth} className="rounded border border-gray-200 px-2 py-1 text-sm">›</button>
+      <div className="mx-3 mb-2 flex flex-wrap items-center gap-1">
+        {range ? (
+          <>
+            <span className="rounded-lg bg-amber-100 px-2 py-1 text-sm font-bold text-amber-900">{range.from.replaceAll('-', '/')} 〜 {range.to.replaceAll('-', '/')}</span>
+            <button onClick={clearRange} className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs font-bold text-white">月ごとの表示に戻す</button>
+          </>
+        ) : (
+          <>
+            <button onClick={onPrevMonth} className="rounded border border-gray-200 px-2 py-1 text-sm">‹</button>
+            <span className="px-1 text-sm font-medium">{year}年{month}月</span>
+            <button onClick={onNextMonth} className="rounded border border-gray-200 px-2 py-1 text-sm">›</button>
+            {!rangeDraft && <button onClick={() => setRangeDraft({ from: toDate(year, month, 1), to: toDate(year, month, getDays(year, month).length) })} className="ml-2 rounded-lg border border-amber-300 bg-white px-3 py-1 text-xs font-bold text-amber-700">期間を指定して見る</button>}
+          </>
+        )}
       </div>
+      {!range && rangeDraft && (
+        <div className="mx-3 mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-gray-700">
+          <label className="flex items-center gap-1">いつから
+            <input type="date" value={rangeDraft.from} onChange={(event) => setRangeDraft({ ...rangeDraft, from: event.target.value })} className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-base" />
+          </label>
+          <label className="flex items-center gap-1">いつまで
+            <input type="date" value={rangeDraft.to} onChange={(event) => setRangeDraft({ ...rangeDraft, to: event.target.value })} className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-base" />
+          </label>
+          <button onClick={applyRange} className="rounded-lg bg-amber-500 px-3 py-1.5 font-bold text-white">表示</button>
+          <button onClick={() => setRangeDraft(null)} className="rounded-lg bg-white px-3 py-1.5 text-gray-600">やめる</button>
+          <span className="w-full text-[11px] text-gray-500">3か月（93日）まで。見終わったら「月ごとの表示に戻す」で元に戻ります。</span>
+        </div>
+      )}
       <div className="mx-3 mb-2 flex gap-1 overflow-x-auto pb-1">
         {categories.map((cat) => (
           <button key={cat.id} onClick={() => onSelectCat(cat.id)}
@@ -296,7 +344,7 @@ function InventoryHistoryTable({ stores, products, year, month, categories, sele
       </div>
       {error && <p className="mx-3 mb-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
       {loading ? (
-        <p className="py-12 text-center text-sm text-gray-400">月別履歴を読み込み中...</p>
+        <p className="py-12 text-center text-sm text-gray-400">入出庫履歴を読み込み中...</p>
       ) : (
         <div className="max-h-[75vh] overflow-auto pb-2">
           <table className="w-max table-fixed border-collapse text-xs">
@@ -311,11 +359,12 @@ function InventoryHistoryTable({ stores, products, year, month, categories, sele
                 <th className="sticky left-[396px] z-30 w-9 min-w-9 border border-gray-200 bg-green-50 px-0.5 py-1.5 text-center text-[10px] font-bold text-green-700">店販</th>
                 <th className="sticky left-[432px] z-30 w-9 min-w-9 border border-gray-200 bg-amber-50 px-0.5 py-1.5 text-center text-[10px] font-bold text-amber-700">個人</th>
                 <th className="sticky left-[468px] z-30 w-9 min-w-9 border border-gray-200 bg-gray-200 px-0.5 py-1.5 text-center text-[10px] font-bold text-gray-700">誤差</th>
-                {days.map((day) => {
-                  const dayOfWeek = dow(year, month, day)
+                {dates.map((date) => {
+                  const [y, m, d] = date.split('-').map(Number)
+                  const dayOfWeek = dow(y, m, d)
                   return (
-                    <th key={day} className={`w-14 min-w-14 border border-gray-200 px-0 py-1 text-center ${dayOfWeek === '日' ? 'bg-red-50 text-red-500' : dayOfWeek === '土' ? 'bg-blue-50 text-blue-500' : 'bg-gray-100 text-gray-500'}`}>
-                      <div>{day}</div><div className="text-[9px]">{dayOfWeek}</div>
+                    <th key={date} className={`w-14 min-w-14 border border-gray-200 px-0 py-1 text-center ${dayOfWeek === '日' ? 'bg-red-50 text-red-500' : dayOfWeek === '土' ? 'bg-blue-50 text-blue-500' : 'bg-gray-100 text-gray-500'}`}>
+                      <div>{range ? `${m}/${d}` : d}</div><div className="text-[9px]">{dayOfWeek}</div>
                     </th>
                   )
                 })}
@@ -349,10 +398,9 @@ function InventoryHistoryTable({ stores, products, year, month, categories, sele
                       <td className={`sticky left-[396px] z-10 border border-gray-200 bg-green-50 px-0.5 py-1 text-center font-bold ${retailTotal === 0 ? 'text-gray-300' : 'text-green-700'}`}>{retailTotal === 0 ? '−' : retailTotal}</td>
                       <td className={`sticky left-[432px] z-10 border border-gray-200 bg-amber-50 px-0.5 py-1 text-center font-bold ${personalTotal === 0 ? 'text-gray-300' : 'text-amber-700'}`}>{personalTotal === 0 ? '−' : personalTotal}</td>
                       <td className={`sticky left-[468px] z-10 border border-gray-200 bg-gray-100 px-0.5 py-1 text-center font-bold ${adjustmentTotal === 0 ? 'text-gray-300' : adjustmentTotal > 0 ? 'text-green-700' : 'text-red-600'}`}>{adjustmentTotal === 0 ? '−' : signedQuantity(adjustmentTotal)}</td>
-                      {days.map((day) => {
-                        const date = toDate(year, month, day)
+                      {dates.map((date) => {
                         const cellMovements = movementCellMap.get(`${store.id}_${product.id}_${date}`) ?? []
-                        return <td key={day} className="border border-gray-200 p-0 text-center"><MovementCell movements={cellMovements} /></td>
+                        return <td key={date} className="border border-gray-200 p-0 text-center"><MovementCell movements={cellMovements} /></td>
                       })}
                     </tr>
                   )
