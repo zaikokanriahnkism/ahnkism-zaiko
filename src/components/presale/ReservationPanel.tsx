@@ -456,7 +456,10 @@ export default function ReservationPanel({ campaign, storeId, stores, access }: 
         <div className="grid gap-3 sm:grid-cols-2">
           {storeId === null && (
             <label className="block text-xs font-medium text-gray-500">店舗
-              <select value={draft.store_id ?? ''} onChange={(event) => setDraft({ ...draft, store_id: Number(event.target.value), stylist_id: '', staff_id: '' })}
+              <select value={draft.store_id ?? ''} onChange={(event) => setDraft(draft.id
+                // 予約の修正で店舗を変えたとき（例：LABOの予約をeluで渡す）は、担当・お勧めのスタッフはそのまま（実績はもとのスタッフに残す）
+                ? { ...draft, store_id: Number(event.target.value) }
+                : { ...draft, store_id: Number(event.target.value), stylist_id: '', staff_id: '' })}
                 className="mt-1 block w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-base">
                 <option value="">選んでください</option>
                 {stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
