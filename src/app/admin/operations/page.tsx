@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { getCurrentProfile } from '@/lib/auth'
 import { supabase } from '@/lib/supabase'
 import { fetchAll } from '@/lib/fetchAll'
+import { loadPresaleHeld } from '@/lib/presaleHeld'
 import NumericInput from '@/components/NumericInput'
 
 type Mode = 'receipt' | 'transfer' | 'reduction' | 'adjustment'
@@ -15,7 +16,7 @@ type AssignedProduct = {
   store_id: number
   product_id: number
   sort_order: number
-  product: { id: number; category_id: number; brand: string | null; name: string }
+  product: { id: number; category_id: number; brand: string | null; name: string; dealer: string | null }
 }
 type StockRow = { store_id: number; product_id: number; current_stock: number }
 type MovementRow = {
@@ -57,6 +58,8 @@ export default function OperationsPage() {
   const [categories, setCategories] = useState<Category[]>([])
   const [assignments, setAssignments] = useState<AssignedProduct[]>([])
   const [stockRows, setStockRows] = useState<StockRow[]>([])
+  // 先行予約の、まだお渡ししていない予約の数（店舗ID_商品ID → 数）。在庫の横に（予約 〇）で出す
+  const [presaleOpen, setPresaleOpen] = useState<Map<string, number>>(new Map())
   const [recent, setRecent] = useState<MovementRow[]>([])
   const [historyStoreId, setHistoryStoreId] = useState<number | 'all'>('all')
   const [historyFrom, setHistoryFrom] = useState('')
@@ -141,7 +144,7 @@ export default function OperationsPage() {
       supabase.from('stores').select('id, name').order('sort_order'),
       supabase.from('categories').select('id, name').order('sort_order'),
       fetchAll((start, end) => supabase.from('store_products')
-        .select('store_id, product_id, sort_order, products!inner(id, category_id, brand, name)')
+        .select('store_id, product_id, sort_order, products!inner(id, category_id, brand, name, dealer)')
         .eq('is_active', true).eq('products.is_active', true)
         .order('store_id').order('product_id').range(start, end)),
       fetchAll((start, end) => supabase.from('current_store_stock').select('store_id, product_id, current_stock')
@@ -150,10 +153,12 @@ export default function OperationsPage() {
     const nextStores = (storeResult.data ?? []) as Store[]
     setStores(nextStores)
     setCategories((categoryResult.data ?? []) as Category[])
-    setAssignments((assignmentResult.data ?? []).flatMap((row) => {
+    const nextAssignments = (assignmentResult.data ?? []).flatMap((row) => {
       const product = Array.isArray(row.products) ? row.products[0] : row.products
       return product ? [{ store_id: row.store_id, product_id: row.product_id, sort_order: row.sort_order, product } as AssignedProduct] : []
-    }))
+    })
+    setAssignments(nextAssignments)
+    void loadPresaleHeld(nextStores, new Map(nextAssignments.map((row) => [row.product_id, row.product.dealer]))).then(({ open }) => setPresaleOpen(open))
     setStockRows((stockResult.data ?? []) as StockRow[])
     if (nextStores.length > 0) {
       setStoreId((current) => current ?? nextStores[0].id)
@@ -465,7 +470,10 @@ export default function OperationsPage() {
                     <button key={`${item.store_id}_${item.product_id}`} onClick={() => selectProduct(item)}
                       className={`flex w-full items-center justify-between border-b border-gray-100 px-3 py-1 text-left leading-snug last:border-0 ${productId === item.product_id ? 'bg-blue-50' : 'bg-white'}`}>
                       <span className="min-w-0">{item.product.brand && <span className="mr-1.5 text-[11px] text-gray-400">{item.product.brand}</span>}<span className="text-sm font-medium text-gray-700">{item.product.name}</span></span>
-                      <span className={`ml-3 shrink-0 text-xs ${itemStock < 0 ? 'font-bold text-red-600' : 'text-gray-500'}`}>在庫 {itemStock}</span>
+                      <span className={`ml-3 shrink-0 text-xs ${itemStock < 0 ? 'font-bold text-red-600' : 'text-gray-500'}`}>
+                        在庫 {itemStock}
+                        {(presaleOpen.get(`${item.store_id}_${item.product_id}`) ?? 0) > 0 && <span className="ml-1 font-normal text-pink-600">（予約 {presaleOpen.get(`${item.store_id}_${item.product_id}`)}）</span>}
+                      </span>
                     </button>
                   )
                 })}
@@ -476,7 +484,9 @@ export default function OperationsPage() {
 
           {selectedProduct && (
             <div className="mt-3 rounded-xl bg-gray-50 p-3">
-              <div className="text-xs text-gray-400">選択中・現在庫 <span className={selectedStock < 0 ? 'font-bold text-red-600' : ''}>{selectedStock}</span></div>
+              <div className="text-xs text-gray-400">選択中・現在庫 <span className={selectedStock < 0 ? 'font-bold text-red-600' : ''}>{selectedStock}</span>
+                {(presaleOpen.get(`${selectedProduct.store_id}_${selectedProduct.product_id}`) ?? 0) > 0 && <span className="ml-1 text-pink-600">（予約 {presaleOpen.get(`${selectedProduct.store_id}_${selectedProduct.product_id}`)}）</span>}
+              </div>
               <div className="font-bold text-gray-800">{selectedProduct.product.brand} {selectedProduct.product.name}</div>
               {mode === 'adjustment' && actualStockValue !== null && (
                 <div className={`mt-1 text-sm font-bold ${adjustmentDiff === 0 ? 'text-gray-400' : adjustmentDiff > 0 ? 'text-green-600' : 'text-red-600'}`}>
