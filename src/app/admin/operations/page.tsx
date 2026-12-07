@@ -47,6 +47,19 @@ function today() {
   return new Date().toLocaleDateString('sv-SE')
 }
 
+// 店舗移動は「出（−）」と「入（＋）」が同じ時刻に入るので、並びが毎回変わらないよう、いつも「出」を先にする
+function transferOutFirst<T extends { occurred_on: string; created_at: string; movement_type: string }>(rows: T[]) {
+  const rank = (row: T) => (row.movement_type === 'transfer_out' ? 0 : row.movement_type === 'transfer_in' ? 1 : 0)
+  const result: T[] = []
+  for (let start = 0; start < rows.length;) {
+    let end = start + 1
+    while (end < rows.length && rows[end].occurred_on === rows[start].occurred_on && rows[end].created_at === rows[start].created_at) end += 1
+    result.push(...rows.slice(start, end).sort((a, b) => rank(a) - rank(b)))
+    start = end
+  }
+  return result
+}
+
 function normalizeSearch(value: string) {
   return value.normalize('NFKC').toLocaleLowerCase().replace(/\s+/g, '')
 }
@@ -191,7 +204,7 @@ export default function OperationsPage() {
       setHistoryError('履歴を読み込めませんでした。')
       return
     }
-    setRecent((data ?? []).map((row) => ({
+    setRecent(transferOutFirst((data ?? []).map((row) => ({
       id: row.id,
       store_id: row.store_id,
       product_id: row.product_id,
@@ -203,7 +216,7 @@ export default function OperationsPage() {
       created_at: row.created_at,
       store: Array.isArray(row.stores) ? row.stores[0] ?? null : row.stores,
       product: Array.isArray(row.products) ? row.products[0] ?? null : row.products,
-    })))
+    }))))
   }, [authorized, enteredToday, historyFrom, historySearch, historyStoreId, historyTo, historyType])
 
   useEffect(() => {
