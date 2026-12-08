@@ -18,7 +18,7 @@ function rate(numerator: number, denominator: number | null) {
 
 // 月次レポート：材料費以外の経費（修繕費など）。店舗ごとに1件ずつ記録し、費目×店舗で集計する。
 // 経費合計 ＝ 材料費 ＋ その他の経費。割合は売上合計（施術＋店販）に対して
-export default function OtherExpenses({ stores, from, to, taxIncluded, sales, materialByStore, onMaterialExtra, onRetailExtra }: {
+export default function OtherExpenses({ stores, from, to, taxIncluded, sales, materialByStore, onMaterialExtra, onRetailExtra, onAllExpenses }: {
   stores: Store[]
   from: string
   to: string
@@ -29,6 +29,8 @@ export default function OtherExpenses({ stores, from, to, taxIncluded, sales, ma
   onMaterialExtra?: (byStore: Map<number, number>) => void
   // 店販原価に足して見る費目の、店舗ごとの合計（店舗別の表の「店販原価＋経費」に使う）
   onRetailExtra?: (byStore: Map<number, number>) => void
+  // その他の経費すべて（費目に関係なく）の店舗ごとの合計（店舗別の表の「経費すべて」に使う）
+  onAllExpenses?: (byStore: Map<number, number>) => void
 }) {
   const [categories, setCategories] = useState<Category[]>([])
   const [expenses, setExpenses] = useState<Expense[]>([])
@@ -76,7 +78,10 @@ export default function OtherExpenses({ stores, from, to, taxIncluded, sales, ma
     const retailMap = new Map<number, number>()
     expenses.filter((expense) => retail.has(expense.category_id)).forEach((expense) => retailMap.set(expense.store_id, (retailMap.get(expense.store_id) ?? 0) + expense.amount))
     onRetailExtra?.(retailMap)
-  }, [categories, expenses, onMaterialExtra, onRetailExtra])
+    const allMap = new Map<number, number>()
+    expenses.forEach((expense) => allMap.set(expense.store_id, (allMap.get(expense.store_id) ?? 0) + expense.amount))
+    onAllExpenses?.(allMap)
+  }, [categories, expenses, onAllExpenses, onMaterialExtra, onRetailExtra])
 
   // 材料費・店販原価のどちらに足すか（両方に足すと二重になるので、片方を付けたらもう片方は外す）
   async function toggleIncluded(category: Category, field: 'include_in_material' | 'include_in_retail') {

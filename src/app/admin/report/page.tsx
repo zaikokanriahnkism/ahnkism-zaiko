@@ -64,6 +64,8 @@ export default function ReportPage() {
   const [materialExtra, setMaterialExtra] = useState<Map<number, number>>(new Map())
   // その他の経費のうち「店販原価に足す」費目の店舗ごとの合計（その他 店販など）
   const [retailExtra, setRetailExtra] = useState<Map<number, number>>(new Map())
+  // その他の経費すべての店舗ごとの合計（修理代・その他 業務・その他 店販など、費目に関係なく）
+  const [allExpenses, setAllExpenses] = useState<Map<number, number>>(new Map())
   const [error, setError] = useState('')
   const [showMissing, setShowMissing] = useState(false)
 
@@ -191,6 +193,10 @@ export default function ReportPage() {
   const money = (amount: number) => yen(taxIncluded ? withTax(amount) : amount)
   const extraTotal = stores.reduce((sum, store) => sum + (materialExtra.get(store.id) ?? 0), 0)
   const retailExtraTotal = stores.reduce((sum, store) => sum + (retailExtra.get(store.id) ?? 0), 0)
+  const allExpensesTotal = stores.reduce((sum, store) => sum + (allExpenses.get(store.id) ?? 0), 0)
+  // 経費すべて ＝ 材料費 ＋ 店販原価 ＋ その他の経費すべて。率は売上合計（施術＋店販）に対して
+  const salesTotalOf = (storeSales: Sales | undefined) => storeSales && (storeSales.treatment_sales !== null || storeSales.retail_sales !== null)
+    ? (storeSales.treatment_sales ?? 0) + (storeSales.retail_sales ?? 0) : null
 
   async function saveSales(storeId: number, field: 'treatment_sales' | 'retail_sales') {
     const key = `${storeId}_${field}`
@@ -299,6 +305,8 @@ export default function ReportPage() {
                     <th className="bg-green-50 px-3 py-2 text-right text-green-700">店販原価率</th>
                     <th className="px-3 py-2 text-right" title="店販原価に、その他の経費のうち「店販原価に足す」費目（その他 店販など）を足した分">店販原価＋経費</th>
                     <th className="bg-teal-50 px-3 py-2 text-right text-teal-700">率（経費込み）</th>
+                    <th className="px-3 py-2 text-right" title="材料費＋店販原価＋その他の経費すべて（修理代・その他 業務・その他 店販など）">経費すべて</th>
+                    <th className="bg-purple-50 px-3 py-2 text-right text-purple-700" title="経費すべて ÷ 売上合計（施術＋店販）">率（対売上合計）</th>
                     <th className="px-3 py-2 text-right text-gray-400">個人販売（原価・参考）</th>
                   </tr>
                 </thead>
@@ -319,6 +327,8 @@ export default function ReportPage() {
                         <td className="bg-green-50/60 px-3 py-2 text-right font-bold text-green-700">{rate(row.retailCost, storeSales?.retail_sales ?? null)}</td>
                         <td className="px-3 py-2 text-right font-medium">{money(row.retailCost + (retailExtra.get(store.id) ?? 0))}</td>
                         <td className="bg-teal-50/60 px-3 py-2 text-right font-bold text-teal-700">{rate(row.retailCost + (retailExtra.get(store.id) ?? 0), storeSales?.retail_sales ?? null)}</td>
+                        <td className="px-3 py-2 text-right font-medium">{money(row.material + row.retailCost + (allExpenses.get(store.id) ?? 0))}</td>
+                        <td className="bg-purple-50/60 px-3 py-2 text-right font-bold text-purple-700">{rate(row.material + row.retailCost + (allExpenses.get(store.id) ?? 0), salesTotalOf(storeSales))}</td>
                         <td className="px-3 py-2 text-right text-gray-400">{money(row.personal)}</td>
                       </tr>
                     )
@@ -335,6 +345,8 @@ export default function ReportPage() {
                     <td className="bg-green-50 px-3 py-2 text-right text-green-700">{rate(total.retailCost, total.hasRetail ? total.retail : null)}</td>
                     <td className="px-3 py-2 text-right">{money(total.retailCost + retailExtraTotal)}</td>
                     <td className="bg-teal-50 px-3 py-2 text-right text-teal-700">{rate(total.retailCost + retailExtraTotal, total.hasRetail ? total.retail : null)}</td>
+                    <td className="px-3 py-2 text-right">{money(total.material + total.retailCost + allExpensesTotal)}</td>
+                    <td className="bg-purple-50 px-3 py-2 text-right text-purple-700">{rate(total.material + total.retailCost + allExpensesTotal, total.hasTreatment || total.hasRetail ? total.treatment + total.retail : null)}</td>
                     <td className="px-3 py-2 text-right text-gray-400">{money(total.personal)}</td>
                   </tr>
                 </tbody>
@@ -428,7 +440,7 @@ export default function ReportPage() {
         </section>
 
         {!loading && (
-          <OtherExpenses stores={stores} from={from} to={to} taxIncluded={taxIncluded} sales={sales} onMaterialExtra={setMaterialExtra} onRetailExtra={setRetailExtra}
+          <OtherExpenses stores={stores} from={from} to={to} taxIncluded={taxIncluded} sales={sales} onMaterialExtra={setMaterialExtra} onRetailExtra={setRetailExtra} onAllExpenses={setAllExpenses}
             materialByStore={new Map(stores.map((store) => [store.id, byStore.get(store.id)?.material ?? 0]))} />
         )}
 
