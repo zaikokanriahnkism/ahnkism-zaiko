@@ -431,8 +431,6 @@ function HqOverview({ stores, categories }: { stores: Store[]; categories: Categ
   const [movements, setMovements] = useState<MovementSummary[]>([])
   // まだお渡ししていない先行予約の数（店舗ID_商品ID → 数）。在庫の横に（予約 〇）で出す
   const [presaleOpen, setPresaleOpen] = useState<Map<string, number>>(new Map())
-  // 先行予約の予約数（お渡し済みも含む）。在庫の横に（予約 〇）で出す
-  const [presaleReserved, setPresaleReserved] = useState<Map<string, number>>(new Map())
   const [selectedView, setSelectedView] = useState<string>('retail')
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
@@ -490,7 +488,6 @@ function HqOverview({ stores, categories }: { stores: Store[]; categories: Categ
     setMovements((usageResult.data ?? []) as MovementSummary[])
     const presale = await loadPresaleHeld(stores, new Map(rows.map((row) => [row.product_id, row.product.dealer])))
     setPresaleOpen(presale.open)
-    setPresaleReserved(presale.reserved)
     setLoading(false)
   }, [stores, todayText])
 
@@ -708,13 +705,13 @@ function HqOverview({ stores, categories }: { stores: Store[]; categories: Categ
                         return (
                           <td key={store.id} className={`px-2 py-2 text-center font-medium ${storeStock !== undefined && storeStock < 0 ? 'text-red-600' : 'text-gray-700'}`}>
                             {storeStock ?? '−'}
-                            {(presaleReserved.get(`${store.id}_${item.product.id}`) ?? 0) > 0 && <div className="whitespace-nowrap text-[10px] font-normal text-pink-600">（予約 {presaleReserved.get(`${store.id}_${item.product.id}`)}）</div>}
+                            {(presaleOpen.get(`${store.id}_${item.product.id}`) ?? 0) > 0 && <div className="whitespace-nowrap text-[10px] font-normal text-pink-600">（予約 {presaleOpen.get(`${store.id}_${item.product.id}`)}）</div>}
                           </td>
                         )
                       })}
                       <td className={`bg-blue-50 px-3 py-2 text-center font-bold ${total < 0 ? 'text-red-600' : 'text-blue-700'}`}>
                         {total}
-                        {(() => { const openTotal = stores.reduce((sum, store) => sum + (presaleReserved.get(`${store.id}_${item.product.id}`) ?? 0), 0); return openTotal > 0 && <div className="whitespace-nowrap text-[10px] font-normal text-pink-600">（予約 {openTotal}）</div> })()}
+                        {(() => { const openTotal = stores.reduce((sum, store) => sum + (presaleOpen.get(`${store.id}_${item.product.id}`) ?? 0), 0); return openTotal > 0 && <div className="whitespace-nowrap text-[10px] font-normal text-pink-600">（予約 {openTotal}）</div> })()}
                       </td>
                     </tr>
                   )
@@ -750,13 +747,13 @@ function HqOverview({ stores, categories }: { stores: Store[]; categories: Categ
                         return (
                           <td key={store.id} className={`px-2 py-2 text-center font-medium ${storeStock !== undefined && storeStock < 0 ? 'text-red-600' : 'text-gray-700'}`}>
                             {storeStock ?? '−'}
-                            {(presaleReserved.get(`${store.id}_${item.product.id}`) ?? 0) > 0 && <div className="whitespace-nowrap text-[10px] font-normal text-pink-600">（予約 {presaleReserved.get(`${store.id}_${item.product.id}`)}）</div>}
+                            {(presaleOpen.get(`${store.id}_${item.product.id}`) ?? 0) > 0 && <div className="whitespace-nowrap text-[10px] font-normal text-pink-600">（予約 {presaleOpen.get(`${store.id}_${item.product.id}`)}）</div>}
                           </td>
                         )
                       })}
                       <td className={`bg-blue-50 px-3 py-2 text-center font-bold ${total < 0 ? 'text-red-600' : 'text-blue-700'}`}>
                         {total}
-                        {(() => { const openTotal = stores.reduce((sum, store) => sum + (presaleReserved.get(`${store.id}_${item.product.id}`) ?? 0), 0); return openTotal > 0 && <div className="whitespace-nowrap text-[10px] font-normal text-pink-600">（予約 {openTotal}）</div> })()}
+                        {(() => { const openTotal = stores.reduce((sum, store) => sum + (presaleOpen.get(`${store.id}_${item.product.id}`) ?? 0), 0); return openTotal > 0 && <div className="whitespace-nowrap text-[10px] font-normal text-pink-600">（予約 {openTotal}）</div> })()}
                       </td>
                     </tr>
                   )
@@ -804,7 +801,7 @@ function HqOverview({ stores, categories }: { stores: Store[]; categories: Categ
                       <td className="w-[320px] max-w-[320px] px-3 py-2"><div className="text-[10px] text-gray-400">{row.product.brand}</div><div className="break-words font-medium text-gray-700">{row.product.name}</div></td>
                       <td className={`px-2 py-2 text-center font-bold ${stock < 0 || stock - held < row.required_qty ? 'text-red-600' : 'text-gray-700'}`}>
                         {stock}
-                        {(presaleReserved.get(`${row.store_id}_${row.product_id}`) ?? 0) > 0 && <div className="whitespace-nowrap text-[10px] font-normal text-pink-600">（予約 {presaleReserved.get(`${row.store_id}_${row.product_id}`)}）</div>}
+                        {(presaleOpen.get(`${row.store_id}_${row.product_id}`) ?? 0) > 0 && <div className="whitespace-nowrap text-[10px] font-normal text-pink-600">（予約 {presaleOpen.get(`${row.store_id}_${row.product_id}`)}）</div>}
                       </td>
                       <td className="px-2 py-2 text-center">
                         {editRequiredKey === editKey ? (

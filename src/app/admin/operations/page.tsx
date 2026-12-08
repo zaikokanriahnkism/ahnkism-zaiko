@@ -71,7 +71,7 @@ export default function OperationsPage() {
   const [categories, setCategories] = useState<Category[]>([])
   const [assignments, setAssignments] = useState<AssignedProduct[]>([])
   const [stockRows, setStockRows] = useState<StockRow[]>([])
-  // 先行予約の予約数（お渡し済みも含む。店舗ID_商品ID → 数）。在庫の横に（予約 〇）で出す
+  // 先行予約の、まだお渡ししていない予約の数（店舗ID_商品ID → 数）。在庫の横に（予約 〇）で出す
   const [presaleOpen, setPresaleOpen] = useState<Map<string, number>>(new Map())
   const [recent, setRecent] = useState<MovementRow[]>([])
   const [historyStoreId, setHistoryStoreId] = useState<number | 'all'>('all')
@@ -171,7 +171,7 @@ export default function OperationsPage() {
       return product ? [{ store_id: row.store_id, product_id: row.product_id, sort_order: row.sort_order, product } as AssignedProduct] : []
     })
     setAssignments(nextAssignments)
-    void loadPresaleHeld(nextStores, new Map(nextAssignments.map((row) => [row.product_id, row.product.dealer]))).then(({ reserved }) => setPresaleOpen(reserved))
+    void loadPresaleHeld(nextStores, new Map(nextAssignments.map((row) => [row.product_id, row.product.dealer]))).then(({ open }) => setPresaleOpen(open))
     setStockRows((stockResult.data ?? []) as StockRow[])
     if (nextStores.length > 0) {
       setStoreId((current) => current ?? nextStores[0].id)

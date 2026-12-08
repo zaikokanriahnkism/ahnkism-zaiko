@@ -52,8 +52,6 @@ export default function OrdersPage() {
   // 先行予約で確保中の数（先行分−お渡し済み）。受付中の企画だけ
   // 先行予約の、まだお渡ししていない予約の数（店舗ID_商品ID → 数）
   const [presaleOpen, setPresaleOpen] = useState<Map<string, number>>(new Map())
-  // 先行予約の予約数（お渡し済みも含む）。現在庫の下に（予約 〇）で出す
-  const [presaleReserved, setPresaleReserved] = useState<Map<string, number>>(new Map())
   const [storeId, setStoreId] = useState<number | null>(null)
   const [supplier, setSupplier] = useState<string>('all')
   const [loading, setLoading] = useState(true)
@@ -114,9 +112,8 @@ export default function OrdersPage() {
     setMovementMap(map)
 
     // 先行予約で取り置いている数は通常販売に使えないので、発注の計算で在庫から除く
-    const { open, reserved: reservedMap } = await loadPresaleHeld(nextStores, new Map(nextRows.map((row) => [row.product_id, row.product.dealer])))
+    const { open } = await loadPresaleHeld(nextStores, new Map(nextRows.map((row) => [row.product_id, row.product.dealer])))
     setPresaleOpen(open)
-    setPresaleReserved(reservedMap)
     setLoading(false)
   }, [authorized])
 
@@ -381,7 +378,7 @@ export default function OrdersPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {shown.map(({ row, stock, order }) => {
+                  {shown.map(({ row, stock, reserved, order }) => {
                     const index = ids.indexOf(row.product_id)
                     return (
                       <tr key={row.product_id} className={`border-t border-gray-100 ${sorting && order <= 0 ? 'opacity-40' : ''}`}>
@@ -393,7 +390,7 @@ export default function OrdersPage() {
                         <td className={`px-2 py-2 text-center ${stock < 0 ? 'text-red-600' : 'text-gray-500'}`}>
                           {stock}
                           {/* 先行予約の、まだお渡ししていない予約の数（発注数はこの分を在庫から引いて計算） */}
-                          {(presaleReserved.get(`${row.store_id}_${row.product_id}`) ?? 0) > 0 && <div className="whitespace-nowrap text-[10px] text-pink-600">（予約 {presaleReserved.get(`${row.store_id}_${row.product_id}`)}）</div>}
+                          {reserved > 0 && <div className="whitespace-nowrap text-[10px] text-pink-600">（予約 {reserved}）</div>}
                         </td>
                         <td className={`px-3 py-2 text-center text-lg font-bold ${order > 0 ? 'bg-orange-50 text-orange-600' : 'text-gray-300'}`}>{order > 0 ? order : 0}</td>
                         {!sorting && (
