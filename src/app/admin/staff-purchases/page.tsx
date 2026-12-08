@@ -119,8 +119,9 @@ export default function StaffPurchasesPage() {
 
   // 一覧の絞り込み
   const initialRange = monthRange(today < START_DATE ? START_DATE : today)
-  const [listFrom, setListFrom] = useState(initialRange.from)
-  const [listTo, setListTo] = useState(initialRange.to)
+  // 期間は最初は指定なし（全部を新しい順に20件ずつ）。月ごとに見たいときは「いつから・いつまで」か「今月」で選ぶ
+  const [listFrom, setListFrom] = useState('')
+  const [listTo, setListTo] = useState('')
   const [listStaff, setListStaff] = useState<number | 'all'>('all')
   const [listKind, setListKind] = useState<Kind | 'all'>('all')
   const [listDealer, setListDealer] = useState('all')
@@ -495,7 +496,7 @@ export default function StaffPurchasesPage() {
   }
 
   const listRows = useMemo(() => purchases.filter((row) => (
-    row.purchased_on >= listFrom && row.purchased_on <= listTo
+    (!listFrom || row.purchased_on >= listFrom) && (!listTo || row.purchased_on <= listTo)
     && (listStaff === 'all' || row.staff_id === listStaff)
     && (listKind === 'all' || row.kind === listKind)
     && (listDeduct === 'all' || (row.kind !== 'legacy' && row.deduct_stock === (listDeduct === 'yes')))
@@ -871,7 +872,8 @@ export default function StaffPurchasesPage() {
               <div className="mt-2 flex flex-wrap items-end gap-2 text-xs text-gray-500">
                 <label>いつから<input type="date" value={listFrom} onChange={(event) => setListFrom(event.target.value)} className="block rounded-lg border border-gray-200 px-2 py-1.5 text-base" /></label>
                 <label>いつまで<input type="date" value={listTo} onChange={(event) => setListTo(event.target.value)} className="block rounded-lg border border-gray-200 px-2 py-1.5 text-base" /></label>
-                <button onClick={() => { setListFrom('2000-01-01'); setListTo('2099-12-31') }} className="mb-0.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700">全期間</button>
+                <button onClick={() => { setListFrom(initialRange.from); setListTo(initialRange.to) }} className="mb-0.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700">今月</button>
+                <button onClick={() => { setListFrom(''); setListTo('') }} className={`mb-0.5 rounded-lg border px-3 py-1.5 text-sm ${!listFrom && !listTo ? 'border-blue-400 bg-blue-50 font-bold text-blue-700' : 'border-gray-300 text-gray-700'}`}>全期間</button>
                 <label>スタッフ
                   <select value={listStaff} onChange={(event) => setListStaff(event.target.value === 'all' ? 'all' : Number(event.target.value))} className="block rounded-lg border border-gray-200 px-2 py-1.5 text-base">
                     <option value="all">全員</option>
