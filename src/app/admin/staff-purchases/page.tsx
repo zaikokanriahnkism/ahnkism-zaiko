@@ -117,6 +117,9 @@ export default function StaffPurchasesPage() {
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
 
+  // 「まだ集金していない金額」を押したときの内訳
+  const [showUnpaid, setShowUnpaid] = useState(false)
+
   // 一覧の絞り込み
   const initialRange = monthRange(today < START_DATE ? START_DATE : today)
   // 期間は最初は指定なし（全部を新しい順に20件ずつ）。月ごとに見たいときは「いつから・いつまで」か「今月」で選ぶ
@@ -662,11 +665,53 @@ export default function StaffPurchasesPage() {
             <p className="text-2xl font-bold text-gray-800">{yen(balances.dealer)}</p>
             <p className="mt-1 text-[11px] text-gray-400">開始 {yen(balances.dealerOpen)} ＋ 集金 {yen(balances.dealerIn)} − 渡した {yen(balances.dealerOut)}</p>
           </div>
-          <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+          <button onClick={() => setShowUnpaid((value) => !value)} className="rounded-2xl border border-gray-200 bg-white p-4 text-left shadow-sm hover:border-amber-300">
             <p className="text-xs text-gray-500">まだ集金していない金額（全員）</p>
             <p className={`text-2xl font-bold ${balances.unpaid > 0 ? 'text-amber-600' : 'text-gray-800'}`}>{yen(balances.unpaid)}</p>
-          </div>
+            <p className="mt-1 text-[11px] text-blue-600">{showUnpaid ? '内訳を閉じる ▲' : '押すと内訳 ▼'}</p>
+          </button>
         </div>
+
+        {/* まだ集金していない分の内訳：誰が・いつ・何を・いくら */}
+        {showUnpaid && (() => {
+          const rows = purchases.filter((row) => row.kind !== 'legacy' && !row.collected_on)
+          const byStaff = new Map<string, { name: string; rows: Purchase[]; total: number }>()
+          rows.forEach((row) => {
+            const key = row.staff_id !== null ? String(row.staff_id) : `legacy_${row.legacy_name ?? ''}`
+            const group = byStaff.get(key) ?? { name: staffName(row.staff_id, row.legacy_name), rows: [], total: 0 }
+            group.rows.push(row)
+            group.total += row.quantity * row.unit_price
+            byStaff.set(key, group)
+          })
+          const groups = [...byStaff.values()].sort((a, b) => b.total - a.total)
+          return (
+            <section className="rounded-2xl border border-amber-200 bg-white p-4 shadow-sm">
+              <h2 className="font-bold text-gray-800">まだ集金していない内訳（{rows.length}件）</h2>
+              {groups.length === 0 && <p className="py-4 text-center text-sm text-gray-400">まだ集金していないものはありません</p>}
+              <div className="mt-2 space-y-3">
+                {groups.map((group) => (
+                  <div key={group.name}>
+                    <div className="flex items-baseline justify-between border-b border-gray-200 pb-1">
+                      <span className="font-bold text-gray-800">{group.name}</span>
+                      <span className="text-sm font-bold text-amber-700">{yen(group.total)}</span>
+                    </div>
+                    <ul className="mt-1 space-y-0.5 text-sm text-gray-700">
+                      {[...group.rows].sort((a, b) => a.purchased_on.localeCompare(b.purchased_on)).map((row) => (
+                        <li key={row.id} className="flex items-baseline justify-between gap-2">
+                          <span className="min-w-0 break-words">
+                            <span className="mr-1 text-xs text-gray-400">{row.purchased_on.slice(5).replace('-', '/')}</span>
+                            {rowLabel(row)}{row.quantity !== 1 && <span className="ml-1 text-xs text-gray-500">× {row.quantity}</span>}
+                          </span>
+                          <span className="shrink-0">{yen(row.quantity * row.unit_price)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )
+        })()}
 
         <div className="flex gap-1 rounded-xl bg-gray-100 p-1 text-sm font-medium">
           {([['entry', '登録と一覧'], ['summary', 'スタッフ別の集計'], ['cash', '渡した記録'], ['roster', 'スタッフ名簿']] as [Tab, string][]).map(([key, label]) => (
