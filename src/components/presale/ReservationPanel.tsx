@@ -84,6 +84,8 @@ export default function ReservationPanel({ campaign, storeId, stores, access }: 
   const [lineSearch, setLineSearch] = useState<Record<number, string>>({})
   const [onlyOpen, setOnlyOpen] = useState(false)
   const [onlyUnprepared, setOnlyUnprepared] = useState(false)
+  // 販売した（お勧めした）スタッフで絞り込む
+  const [filterStaff, setFilterStaff] = useState<number | 'all'>('all')
   const [showItemTotals, setShowItemTotals] = useState(false)
   // 集計の表の発注先の順（店舗の予約ページの「商品ごとの予約数」で使う）
   const [dealerSort, setDealerSort] = useState<Map<string, number>>(new Map())
@@ -382,12 +384,13 @@ export default function ReservationPanel({ campaign, storeId, stores, access }: 
     return scopedOrders
       .filter((order) => !onlyOpen || (!order.delivered_at && !order.cancelled_at))
       .filter((order) => !onlyUnprepared || (!order.delivered_at && !order.cancelled_at && preparedState(order.lines).state !== 'all'))
+      .filter((order) => filterStaff === 'all' || order.staff_id === filterStaff)
       .filter((order) => !keyword || normalize(`${order.customer_name}${order.note ?? ''}${order.lines.map((line) => { const item = itemMap.get(line.product_id); return item ? `${item.brand ?? ''}${item.name}` : '' }).join('')}`).includes(keyword))
       .sort((a, b) => dividerStore !== null
         ? (a.cancelled_at ? 1 : 0) - (b.cancelled_at ? 1 : 0) || b.created_at.localeCompare(a.created_at)
         : rank(a) - rank(b) || b.reserved_on.localeCompare(a.reserved_on) || b.created_at.localeCompare(a.created_at))
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemMap, onlyOpen, onlyUnprepared, scopedOrders, search, storeId, filterStore])
+  }, [filterStaff, itemMap, onlyOpen, onlyUnprepared, scopedOrders, search, storeId, filterStore])
 
   const active = scopedOrders.filter((order) => !order.cancelled_at)
   const totals = {
@@ -749,6 +752,18 @@ export default function ReservationPanel({ campaign, storeId, stores, access }: 
               {stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
             </select>
           )}
+          <select value={filterStaff} onChange={(event) => setFilterStaff(event.target.value === 'all' ? 'all' : Number(event.target.value))}
+            className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-base">
+            <option value="all">販売したスタッフ：全員</option>
+            {Array.from(new Set(scopedOrders.map((order) => order.staff_id).filter((id): id is number => id !== null)))
+              .map((id) => staffMap.get(id))
+              .filter((person): person is NonNullable<typeof person> => Boolean(person))
+              .sort((a, b) => (a.store_id ?? 0) - (b.store_id ?? 0) || a.sort_order - b.sort_order)
+              .map((person) => {
+                const otherStore = (person as { store_name?: string }).store_name || (storeId === null || person.store_id !== storeId ? storeName.get(person.store_id ?? -1) : '')
+                return <option key={person.id} value={person.id}>{person.name}{otherStore ? `（${otherStore}）` : ''}</option>
+              })}
+          </select>
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="お客様名・商品名で検索"
             className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-base outline-none focus:border-blue-400" />
           <label className="flex items-center gap-2 rounded-xl bg-gray-50 px-3 py-2 text-sm text-gray-600">
