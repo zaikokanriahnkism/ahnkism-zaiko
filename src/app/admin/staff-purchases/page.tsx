@@ -144,6 +144,12 @@ export default function StaffPurchasesPage() {
   const [editDate, setEditDate] = useState('')
   const [editStaffId, setEditStaffId] = useState<number | null>(null)
   const [editItem, setEditItem] = useState('')
+  // 修正の画面で全部の項目を直す（過去分以外）
+  const [editStoreId, setEditStoreId] = useState<number | null>(null)
+  const [editProductId, setEditProductId] = useState<number | null>(null)
+  const [editProductSearch, setEditProductSearch] = useState('')
+  const [editKind, setEditKind] = useState<'store_stock' | 'personal_order'>('store_stock')
+  const [editDeduct, setEditDeduct] = useState(false)
 
   // 集計
   const [sumStaff, setSumStaff] = useState<number | null>(null)
@@ -360,6 +366,12 @@ export default function StaffPurchasesPage() {
     setEditDate(row.purchased_on)
     setEditStaffId(row.staff_id)
     setEditItem(row.item_name ?? '')
+    setEditStoreId(row.store_id)
+    setEditProductId(row.product_id)
+    setEditProductSearch('')
+    setEditKind(row.kind === 'personal_order' ? 'personal_order' : 'store_stock')
+    setEditDeduct(row.deduct_stock)
+    setError('')
   }
 
   async function saveEdit(row: Purchase) {
@@ -377,9 +389,12 @@ export default function StaffPurchasesPage() {
     const qty = Number(editQuantity)
     const price = parseYen(editPrice)
     if (!Number.isInteger(qty) || qty <= 0 || price === null) { setError('数と単価を正しく入力してください。'); return }
-    const { error: updateError } = await supabase.rpc('update_staff_purchase', {
-      p_id: row.id, p_quantity: qty, p_unit_price: price, p_note: editNote || null, p_dealer: row.kind === 'personal_order' ? editDealer.trim() : null,
-      p_item_detail: editDetail.trim() || null,
+    const { error: updateError } = await supabase.rpc('update_staff_purchase_full', {
+      p_id: row.id, p_purchased_on: editDate, p_staff_id: editStaffId, p_store_id: editStoreId,
+      p_product_id: editProductId, p_item_name: editProductId === null ? editItem.trim() || null : null,
+      p_quantity: qty, p_unit_price: price, p_kind: editKind, p_deduct_stock: editProductId === null ? false : editDeduct,
+      p_dealer: editKind === 'personal_order' ? editDealer.trim() : null,
+      p_item_detail: editProductId !== null && isOther(editProductId) ? editDetail.trim() || null : null, p_note: editNote || null,
     })
     if (updateError) { setError(`修正できませんでした：${updateError.message}`); return }
     setEditingId(null)
@@ -720,6 +735,95 @@ export default function StaffPurchasesPage() {
         </div>
 
         {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
+        {(() => {
+          const row = purchases.find((item) => item.id === editingId && item.kind !== 'legacy')
+          if (!row) return null
+          const keyword = editProductSearch.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
+          const productChoices = products
+            .filter((product) => !keyword || `${product.brand ?? ''}${product.name}`.normalize('NFKC').toLowerCase().replace(/\s+/g, '').includes(keyword))
+            .slice(0, 50)
+          const editProduct = editProductId !== null ? productMap.get(editProductId) : null
+          return (
+            <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4" onClick={() => setEditingId(null)}>
+              <div className="mt-8 w-full max-w-lg rounded-2xl bg-white p-4 shadow-xl" onClick={(event) => event.stopPropagation()}>
+                <p className="font-bold text-gray-800">スタッフ購入を修正</p>
+                {error && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <label className="text-xs text-gray-500">日付
+                    <input type="date" value={editDate} onChange={(event) => setEditDate(event.target.value)} className="mt-1 block w-full rounded-lg border border-gray-200 px-2 py-2 text-base" />
+                  </label>
+                  <label className="text-xs text-gray-500">スタッフ
+                    <select value={editStaffId ?? ''} onChange={(event) => setEditStaffId(event.target.value ? Number(event.target.value) : null)} className="mt-1 block w-full rounded-lg border border-gray-200 px-2 py-2 text-base">
+                      <option value="">選んでください</option>
+                      {allStaffOptions}
+                    </select>
+                  </label>
+                  <label className="text-xs text-gray-500">店舗
+                    <select value={editStoreId ?? ''} onChange={(event) => setEditStoreId(event.target.value ? Number(event.target.value) : null)} className="mt-1 block w-full rounded-lg border border-gray-200 px-2 py-2 text-base">
+                      <option value="">選んでください</option>
+                      {stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs text-gray-500">在庫
+                    <select value={editDeduct ? 'yes' : 'no'} onChange={(event) => setEditDeduct(event.target.value === 'yes')} disabled={editProductId === null} className="mt-1 block w-full rounded-lg border border-gray-200 px-2 py-2 text-base disabled:bg-gray-50">
+                      <option value="yes">在庫から引く</option>
+                      <option value="no">在庫から引かない</option>
+                    </select>
+                  </label>
+                  <label className="text-xs text-gray-500">集金先
+                    <select value={editKind} onChange={(event) => setEditKind(event.target.value as 'store_stock' | 'personal_order')} className="mt-1 block w-full rounded-lg border border-gray-200 px-2 py-2 text-base">
+                      <option value="store_stock">金庫</option>
+                      <option value="personal_order">ディーラー</option>
+                    </select>
+                  </label>
+                  {editKind === 'personal_order' && (
+                    <label className="text-xs text-gray-500">ディーラー
+                      <input list="dealer-names" value={editDealer} onChange={(event) => setEditDealer(event.target.value)} className="mt-1 block w-full rounded-lg border border-gray-200 px-2 py-2 text-base" />
+                    </label>
+                  )}
+                </div>
+                <div className="mt-3 rounded-xl border border-gray-200 p-2">
+                  <p className="text-xs text-gray-500">商品：<b className="text-gray-800">{editProductId !== null ? (editProduct ? productLabel(editProductId) : `商品#${editProductId}`) : `${editItem || '（未入力）'}（一覧外）`}</b></p>
+                  <input type="search" value={editProductSearch} onChange={(event) => setEditProductSearch(event.target.value)} placeholder="商品を変えるときは検索" className="mt-1 block w-full rounded-lg border border-gray-200 bg-gray-50 px-2 py-1.5 text-base" />
+                  {editProductSearch.trim() && (
+                    <div className="mt-1 max-h-48 overflow-y-auto rounded-lg border border-gray-100">
+                      {productChoices.map((product) => (
+                        <button key={product.id} onClick={() => { setEditProductId(product.id); setEditItem(''); setEditProductSearch('') }} className="block w-full border-b border-gray-100 px-2 py-1.5 text-left text-sm last:border-b-0 hover:bg-blue-50">
+                          {product.brand && <span className="text-gray-400">{product.brand} </span>}{product.name}
+                        </button>
+                      ))}
+                      {productChoices.length === 0 && <p className="px-2 py-2 text-xs text-gray-400">見つかりません</p>}
+                    </div>
+                  )}
+                  <label className="mt-2 flex items-center gap-2 text-xs text-gray-600">
+                    <input type="checkbox" checked={editProductId === null} onChange={(event) => { if (event.target.checked) { setEditProductId(null); setEditDeduct(false) } else if (row.product_id !== null) { setEditProductId(row.product_id) } }} className="h-4 w-4" />
+                    一覧にない商品（名前を入れる・在庫から引かない）
+                  </label>
+                  {editProductId === null && <input value={editItem} onChange={(event) => setEditItem(event.target.value)} placeholder="商品名" className="mt-1 block w-full rounded-lg border border-gray-200 px-2 py-1.5 text-base" />}
+                  {editProductId !== null && isOther(editProductId) && <input value={editDetail} onChange={(event) => setEditDetail(event.target.value)} placeholder="中身（例：ヘアオイル試供品）" className="mt-1 block w-full rounded-lg border border-blue-300 px-2 py-1.5 text-base" />}
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <label className="text-xs text-gray-500">数
+                    <input value={editQuantity} onChange={(event) => setEditQuantity(event.target.value)} inputMode="numeric" className="mt-1 block w-full rounded-lg border border-gray-200 px-2 py-2 text-right text-base" />
+                  </label>
+                  <label className="text-xs text-gray-500">単価（円）
+                    <input value={editPrice} onChange={(event) => setEditPrice(event.target.value)} inputMode="numeric" className="mt-1 block w-full rounded-lg border border-gray-200 px-2 py-2 text-right text-base" />
+                  </label>
+                </div>
+                <label className="mt-2 block text-xs text-gray-500">メモ
+                  <input value={editNote} onChange={(event) => setEditNote(event.target.value)} className="mt-1 block w-full rounded-lg border border-gray-200 px-2 py-2 text-base" />
+                </label>
+                <p className="mt-2 text-[11px] text-gray-400">在庫から引く記録は、直した内容（日付・店舗・商品・数）で作り直します。まとめて登録した塊の1点だけ日付や店舗などを変えると、その1点は塊から外れます。集金済みかどうかは一覧のチェックで変えてください。</p>
+                <div className="mt-3 flex gap-2">
+                  <button onClick={() => void cancelPurchase(row)} className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">取消</button>
+                  <span className="flex-1" />
+                  <button onClick={() => setEditingId(null)} className="rounded-lg border border-gray-200 px-4 py-2 text-sm text-gray-600">閉じる</button>
+                  <button onClick={() => void saveEdit(row)} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white">保存</button>
+                </div>
+              </div>
+            </div>
+          )
+        })()}
         {message && <p className="rounded-xl bg-green-50 px-3 py-2 text-sm text-green-700">{message}</p>}
         {loading && <p className="py-6 text-center text-sm text-gray-400">読み込み中...</p>}
 
@@ -994,7 +1098,8 @@ export default function StaffPurchasesPage() {
                       return (
                     <Fragment key={group.key}>
                     {group.rows.map((row, rowIndex) => {
-                      const editing = editingId === row.id
+                      // 過去分はその行の中で直す。それ以外は「修正」を押すと全部の項目を直す画面が開く
+                      const editing = editingId === row.id && row.kind === 'legacy'
                       const showLead = !multi || rowIndex === 0
                       const leadSpan = multi ? group.rows.length : undefined
                       if (row.kind === 'legacy') {
