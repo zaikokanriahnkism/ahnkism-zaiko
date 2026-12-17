@@ -30,10 +30,12 @@ export type PresaleItemWithProduct = PresaleItem & { brand: string | null; name:
 
 // まとめて発注する店舗：この発注先の商品は、本店（LABO）が nit の分もまとめて発注する。
 // 先行予約の先行分・取り置きは最初の店舗にまとめて持ち、予約数・在庫は2店の合計で見る
-export const JOINT_ORDER = { dealer: 'Aujua', storeNames: ['LABO', 'nit'] }
+// enabled：false のあいだは、まとめずに店舗ごとに集計する（本部の希望で 2026/12 に店舗ごとへ戻した）
+export const JOINT_ORDER = { enabled: false, dealer: 'Aujua', storeNames: ['LABO', 'nit'] }
 
 // 2店とも見つかったときだけ [まとめる店舗, 一緒に集計する店舗...] の id を返す
 export function jointStoreIds(stores: { id: number; name: string }[]) {
+  if (!JOINT_ORDER.enabled) return null
   const ids = JOINT_ORDER.storeNames.map((name) => stores.find((store) => store.name === name)?.id)
   return ids.every((id) => id !== undefined) ? ids as number[] : null
 }
