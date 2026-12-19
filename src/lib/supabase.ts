@@ -1,9 +1,11 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient, processLock } from '@supabase/supabase-js'
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 
-export const supabase = createClient(url, key)
+// ログインの確認で使う鍵（ロック）は、ブラウザ全体ではなくこのページの中だけで取る。
+// ブラウザ全体のロックだと、スマホで裏に回したタブなどが鍵を持ったままになり、「ログインを確認しています」のまま止まることがある
+export const supabase = createClient(url, key, { auth: { lock: processLock } })
 
 export type Store = { id: number; name: string; sort_order: number }
 export type Category = { id: number; name: string; sort_order: number }

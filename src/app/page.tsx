@@ -15,10 +15,22 @@ export default function Home() {
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState(false)
+  // ログインの確認に時間がかかっているとき（通信が遅いなど）に、やり直しのボタンを出す
+  const [slow, setSlow] = useState(false)
 
   useEffect(() => {
-    void restoreSession()
+    const timer = window.setTimeout(() => setSlow(true), 8000)
+    void restoreSession().finally(() => window.clearTimeout(timer))
+    return () => window.clearTimeout(timer)
   }, [])
+
+  // ログインし直す：端末に残っているログインを消して、ログイン画面を出す
+  async function resetLogin() {
+    try { await supabase.auth.signOut({ scope: 'local' }) } catch {}
+    setSlow(false)
+    setProfile(null)
+    setLoading(false)
+  }
 
   async function restoreSession() {
     const currentProfile = await getCurrentProfile()
@@ -78,7 +90,18 @@ export default function Home() {
   }
 
   if (loading) {
-    return <main className="flex min-h-[100dvh] items-center justify-center text-gray-400">ログインを確認しています...</main>
+    return (
+      <main className="flex min-h-[100dvh] flex-col items-center justify-center gap-4 p-6 text-gray-400">
+        <p>ログインを確認しています...</p>
+        {slow && (
+          <div className="w-full max-w-xs space-y-2 text-center">
+            <p className="text-xs text-gray-500">時間がかかっています。通信の状態を確認して、もう一度お試しください。</p>
+            <button onClick={() => window.location.reload()} className="w-full rounded-xl bg-blue-500 py-3 text-sm font-bold text-white">もう一度読み込む</button>
+            <button onClick={() => void resetLogin()} className="w-full rounded-xl border border-gray-300 bg-white py-3 text-sm text-gray-600">ログインし直す</button>
+          </div>
+        )}
+      </main>
+    )
   }
 
   if (!profile) {
