@@ -33,7 +33,7 @@ type UsageLog = { id: number; store_id: number; product_id: number; date: string
 type Receipt = { id: number; product_id: number; date: string; quantity: number }
 type Balance = { product_id: number; year_month: string; carry_over: number }
 const MOVEMENT_META: Record<string, { short: string; label: string; className: string }> = {
-  purchase_order: { short: '入', label: '入荷・発注', className: 'bg-emerald-50 text-emerald-700' },
+  purchase_order: { short: '入', label: '入荷・発注', className: 'bg-orange-100 text-orange-700 font-bold' },
   transfer_in: { short: '移', label: '店舗移動（入）', className: 'bg-purple-50 text-purple-700' },
   transfer_out: { short: '移', label: '店舗移動（出）', className: 'bg-purple-50 text-purple-700' },
   usage: { short: '業', label: '業務利用', className: 'bg-blue-50 text-blue-700' },
@@ -354,7 +354,7 @@ function InventoryHistoryTable({ stores, products, year, month, categories, sele
                 <th className="sticky left-[56px] z-30 w-48 min-w-48 border border-gray-200 bg-gray-100 px-1 py-1.5 text-left">商品名</th>
                 <th className="sticky left-[248px] z-30 w-10 min-w-10 border border-gray-200 bg-gray-100 px-1 py-1.5 text-center text-[10px] text-gray-500">店舗</th>
                 <th className="sticky left-[288px] z-30 w-9 min-w-9 border border-gray-200 bg-white px-0.5 py-1.5 text-center text-[10px] font-bold text-gray-700">繰越</th>
-                <th className="sticky left-[324px] z-30 w-9 min-w-9 border border-gray-200 bg-emerald-50 px-0.5 py-1.5 text-center text-[10px] font-bold text-emerald-700">入荷</th>
+                <th className="sticky left-[324px] z-30 w-9 min-w-9 border border-gray-200 bg-orange-50 px-0.5 py-1.5 text-center text-[10px] font-bold text-orange-700">入荷</th>
                 <th className="sticky left-[360px] z-30 w-9 min-w-9 border border-gray-200 bg-blue-50 px-0.5 py-1.5 text-center text-[10px] font-bold text-blue-700">業務</th>
                 <th className="sticky left-[396px] z-30 w-9 min-w-9 border border-gray-200 bg-green-50 px-0.5 py-1.5 text-center text-[10px] font-bold text-green-700">店販</th>
                 <th className="sticky left-[432px] z-30 w-9 min-w-9 border border-gray-200 bg-amber-50 px-0.5 py-1.5 text-center text-[10px] font-bold text-amber-700">個人</th>
@@ -393,7 +393,7 @@ function InventoryHistoryTable({ stores, products, year, month, categories, sele
                       </td>
                       <td className="sticky left-[248px] z-10 border border-gray-200 bg-gray-50 px-1 py-1 text-center text-[10px] font-medium text-gray-500">{store.name}</td>
                       <td className={`sticky left-[288px] z-10 border border-gray-200 bg-white px-0.5 py-1 text-center font-bold ${carryOver < 0 ? 'text-red-600' : 'text-gray-700'}`}>{carryOver}</td>
-                      <td className={`sticky left-[324px] z-10 border border-gray-200 bg-emerald-50 px-0.5 py-1 text-center font-bold ${incomingTotal === 0 ? 'text-gray-300' : 'text-emerald-700'}`}>{incomingTotal === 0 ? '−' : incomingTotal}</td>
+                      <td className={`sticky left-[324px] z-10 border border-gray-200 bg-orange-50 px-0.5 py-1 text-center font-bold ${incomingTotal === 0 ? 'text-gray-300' : 'text-orange-700'}`}>{incomingTotal === 0 ? '−' : incomingTotal}</td>
                       <td className={`sticky left-[360px] z-10 border border-gray-200 bg-blue-50 px-0.5 py-1 text-center font-bold ${usageTotal === 0 ? 'text-gray-300' : 'text-blue-700'}`}>{usageTotal === 0 ? '−' : usageTotal}</td>
                       <td className={`sticky left-[396px] z-10 border border-gray-200 bg-green-50 px-0.5 py-1 text-center font-bold ${retailTotal === 0 ? 'text-gray-300' : 'text-green-700'}`}>{retailTotal === 0 ? '−' : retailTotal}</td>
                       <td className={`sticky left-[432px] z-10 border border-gray-200 bg-amber-50 px-0.5 py-1 text-center font-bold ${personalTotal === 0 ? 'text-gray-300' : 'text-amber-700'}`}>{personalTotal === 0 ? '−' : personalTotal}</td>
