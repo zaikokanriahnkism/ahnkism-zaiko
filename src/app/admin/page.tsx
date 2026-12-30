@@ -273,14 +273,31 @@ function InventoryHistoryTable({ stores, products, year, month, categories, sele
     assignments.map((assignment) => [`${assignment.store_id}_${assignment.product_id}`, assignment.sort_order])
   ), [assignments])
   const historyProducts = useMemo(() => {
-    if (selectedStoreId === 'all') return products
+    if (selectedStoreId === 'all') {
+      // 全店表示は本店（LABO）の並び順に合わせる。LABOに無い商品は他の店の並び順で後ろに
+      const ranked = stores.map((store) => store.id)
+      const baseId = stores.find((store) => store.name === 'LABO')?.id ?? ranked[0]
+      const order = [baseId, ...ranked.filter((id) => id !== baseId)]
+      const keyOf = (product: Product): [number, number] => {
+        for (let i = 0; i < order.length; i++) {
+          const value = assignmentOrderMap.get(`${order[i]}_${product.id}`)
+          if (value !== undefined && value !== null) return [i, value]
+        }
+        return [order.length, Number.MAX_SAFE_INTEGER]
+      }
+      return [...products].sort((a, b) => {
+        const ka = keyOf(a)
+        const kb = keyOf(b)
+        return ka[0] - kb[0] || ka[1] - kb[1] || a.name.localeCompare(b.name, 'ja', { numeric: true })
+      })
+    }
     return [...products]
       .filter((product) => storeIdsByProduct.get(product.id)?.has(selectedStoreId))
       .sort((a, b) => (
         (assignmentOrderMap.get(`${selectedStoreId}_${a.id}`) ?? Number.MAX_SAFE_INTEGER)
         - (assignmentOrderMap.get(`${selectedStoreId}_${b.id}`) ?? Number.MAX_SAFE_INTEGER)
       ))
-  }, [assignmentOrderMap, products, selectedStoreId, storeIdsByProduct])
+  }, [assignmentOrderMap, products, selectedStoreId, storeIdsByProduct, stores])
   const hasVisibleProducts = historyProducts.some((product) => (
     visibleStores.some((store) => storeIdsByProduct.get(product.id)?.has(store.id))
   ))
