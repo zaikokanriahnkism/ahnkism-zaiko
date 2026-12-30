@@ -273,30 +273,43 @@ function InventoryHistoryTable({ stores, products, year, month, categories, sele
     assignments.map((assignment) => [`${assignment.store_id}_${assignment.product_id}`, assignment.sort_order])
   ), [assignments])
   const historyProducts = useMemo(() => {
-    if (selectedStoreId === 'all') {
-      // 全店表示は本店（LABO）の並び順に合わせる。LABOに無い商品は他の店の並び順で後ろに
-      const ranked = stores.map((store) => store.id)
-      const baseId = stores.find((store) => store.name === 'LABO')?.id ?? ranked[0]
-      const order = [baseId, ...ranked.filter((id) => id !== baseId)]
-      const keyOf = (product: Product): [number, number] => {
-        for (let i = 0; i < order.length; i++) {
-          const value = assignmentOrderMap.get(`${order[i]}_${product.id}`)
-          if (value !== undefined && value !== null) return [i, value]
-        }
-        return [order.length, Number.MAX_SAFE_INTEGER]
+    // 全店表示は本店（LABO）の並び順、店舗を選んだときはその店の並び順。LABOに無い商品は他の店の並び順で後ろに
+    const ranked = stores.map((store) => store.id)
+    const baseId = selectedStoreId === 'all'
+      ? (stores.find((store) => store.name === 'LABO')?.id ?? ranked[0])
+      : selectedStoreId
+    const order = selectedStoreId === 'all' ? [baseId, ...ranked.filter((id) => id !== baseId)] : [baseId]
+    const list = selectedStoreId === 'all'
+      ? products
+      : products.filter((product) => storeIdsByProduct.get(product.id)?.has(selectedStoreId))
+    const keyOf = (product: Product): [number, number] => {
+      for (let i = 0; i < order.length; i++) {
+        const value = assignmentOrderMap.get(`${order[i]}_${product.id}`)
+        if (value !== undefined && value !== null) return [i, value]
       }
-      return [...products].sort((a, b) => {
-        const ka = keyOf(a)
-        const kb = keyOf(b)
-        return ka[0] - kb[0] || ka[1] - kb[1] || a.name.localeCompare(b.name, 'ja', { numeric: true })
-      })
+      return [order.length, Number.MAX_SAFE_INTEGER]
     }
-    return [...products]
-      .filter((product) => storeIdsByProduct.get(product.id)?.has(selectedStoreId))
-      .sort((a, b) => (
-        (assignmentOrderMap.get(`${selectedStoreId}_${a.id}`) ?? Number.MAX_SAFE_INTEGER)
-        - (assignmentOrderMap.get(`${selectedStoreId}_${b.id}`) ?? Number.MAX_SAFE_INTEGER)
-      ))
+    const compare = (a: Product, b: Product) => {
+      const ka = keyOf(a)
+      const kb = keyOf(b)
+      return ka[0] - kb[0] || ka[1] - kb[1] || a.name.localeCompare(b.name, 'ja', { numeric: true })
+    }
+    const sorted = [...list].sort(compare)
+    // ブランドごとにまとめる（ブランドの順番は、そのブランドの商品が最初に出てくる位置）
+    const brandKey = (product: Product) => {
+      const brand = (product.brand ?? '').replace(/\s+/g, '')
+      return brand ? `b:${brand}` : `p:${product.id}`
+    }
+    const firstIndex = new Map<string, number>()
+    sorted.forEach((product, index) => {
+      const key = brandKey(product)
+      if (!firstIndex.has(key)) firstIndex.set(key, index)
+    })
+    const position = new Map(sorted.map((product, index) => [product.id, index]))
+    return sorted.sort((a, b) => (
+      (firstIndex.get(brandKey(a)) ?? 0) - (firstIndex.get(brandKey(b)) ?? 0)
+      || (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0)
+    ))
   }, [assignmentOrderMap, products, selectedStoreId, storeIdsByProduct, stores])
   const hasVisibleProducts = historyProducts.some((product) => (
     visibleStores.some((store) => storeIdsByProduct.get(product.id)?.has(store.id))
